@@ -1,0 +1,283 @@
+<?php
+
+/**
+ * Notion REST client. Core wp_remote_request() only - no SDK, no Composer dependency.
+ *
+ * Config comes from .env via getenv() (parsed by the loader at the top of wp-config.php):
+ *   NOTION_TOKEN         internal integration token
+ *   NOTION_PAGES_DB      "chance pages" database id
+ *   NOTION_PATTERNS_DB   "Patterns" database id
+ *   NOTION_TEMPLATES_DB  "chance templates" database id
+ *
+ * Only the token is required here; each command reports its own missing database id, so
+ * configuring one target and not the others still works.
+ *
+ * Local-only tool. URLs are whatever this install serves (home_url()) - there is no
+ * production origin involved anywhere.
+ *
+ * The integration must be added to the database in Notion (... > Connections) or every
+ * request 404s.
+ */
+
+// Exit if accessed directly
+if ( ! defined('ABSPATH')) {
+  exit;
+}
+
+const CT_NOTION_API = 'https://api.notion.com/v1';
+
+// Pinned. 2025-09-03 replaces databases/{id}/query with data-source endpoints.
+const CT_NOTION_VERSION = '2022-06-28';
+
+// Notion property names as the REST API reports them.
+const CT_NOTION_PROP_TITLE  = 'Name';
+const CT_NOTION_PROP_ID     = 'ID';
+const CT_NOTION_PROP_SLUG   = 'post_name';
+const CT_NOTION_PROP_URL    = 'URL';
+const CT_NOTION_PROP_STATUS = 'sync_status';
+
+// Patterns database only. A WordPress fact - whether the pattern is synced or unsynced -
+// not Notion bookkeeping.
+const CT_NOTION_PROP_SYNCED = 'Synced';
+
+// Notion rejects a text value longer than this.
+const CT_NOTION_TEXT_LIMIT = 2000;
+
+/**
+ * @return array{token:string,pages_db:string,patterns_db:string,templates_db:string,url_base:string}|WP_Error
+ */
+function ct_notion_config() {
+  $token = trim((string) getenv('NOTION_TOKEN'));
+  if ('' === $token) {
+    return new WP_Error('ct_notion_no_token', 'NOTION_TOKEN is not set in .env.');
+  }
+
+  return [
+    'token'        => $token,
+    'pages_db'     => trim((string) getenv('NOTION_PAGES_DB')),
+    'patterns_db'  => trim((string) getenv('NOTION_PATTERNS_DB')),
+    'templates_db' => trim((string) getenv('NOTION_TEMPLATES_DB')),
+    'url_base'     => untrailingslashit(home_url()),
+  ];
+}
+
+/**
+ * One configured database id, or a WP_Error naming the .env key that is missing.
+ *
+ * @param  string $key 'pages_db', 'patterns_db' or 'templates_db'.
+ * @return string|WP_Error
+ */
+function ct_notion_database_id($key) {
+  $config = ct_notion_config();
+  if (is_wp_error($config)) {
+    return $config;
+  }
+
+  if (empty($config[$key])) {
+    return new WP_Error('ct_notion_no_db', sprintf('NOTION_%s is not set in .env.', strtoupper($key)));
+  }
+
+  return $config[$key];
+}
+
+/**
+ * Single choke point for every Notion call. Retries 429 (honouring Retry-After) and 5xx.
+ *
+ * @param  string     $method HTTP verb.
+ * @param  string     $path   Path below /v1, with a leading slash.
+ * @param  array|null $body   Decoded request body, or null for none.
+ * @return array|WP_Error Decoded response body.
+ */
+function ct_notion_request($method, $path, $body = null) {
+  $config = ct_notion_config();
+  if (is_wp_error($config)) {
+    return $config;
+  }
+
+  $args = [
+    'method'  => $method,
+    'timeout' => 20,
+    'headers' => [
+      'Authorization'  => 'Bearer ' . $config['token'],
+      'Notion-Version' => CT_NOTION_VERSION,
+      'Content-Type'   => 'application/json',
+    ],
+  ];
+
+  if (null !== $body) {
+    $args['body'] = wp_json_encode($body);
+  }
+
+  $attempt = 0;
+
+  while (true) {
+    $attempt++;
+    $response = wp_remote_request(CT_NOTION_API . $path, $args);
+
+    if (is_wp_error($response)) {
+      if ($attempt < 3) {
+        sleep(2);
+        continue;
+      }
+      return $response;
+    }
+
+    $code    = (int) wp_remote_retrieve_response_code($response);
+    $decoded = json_decode(wp_remote_retrieve_body($response), true);
+
+    if ($code >= 200 && $code < 300) {
+      return is_array($decoded) ? $decoded : [];
+    }
+
+    if (429 === $code && $attempt < 4) {
+      sleep(max(1, (int) wp_remote_retrieve_header($response, 'retry-after')));
+      continue;
+    }
+
+    if ($code >= 500 && $attempt < 3) {
+      sleep(2);
+      continue;
+    }
+
+    return new WP_Error(
+      'ct_notion_http_' . $code,
+      sprintf(
+        '%s %s -> HTTP %d [%s] %s',
+        $method,
+        $path,
+        $code,
+        isset($decoded['code']) ? $decoded['code'] : '-',
+        isset($decoded['message']) ? $decoded['message'] : 'unknown error'
+      )
+    );
+  }
+}
+
+/**
+ * Every row in one database, following pagination. 100 rows per request.
+ *
+ * @param  string $db_id Notion database id.
+ * @return array[]|WP_Error
+ */
+function ct_notion_query_all_rows($db_id) {
+  $rows   = [];
+  $cursor = null;
+
+  do {
+    $body = ['page_size' => 100];
+    if ($cursor) {
+      $body['start_cursor'] = $cursor;
+    }
+
+    $result = ct_notion_request('POST', '/databases/' . $db_id . '/query', $body);
+    if (is_wp_error($result)) {
+      return $result;
+    }
+
+    $batch = isset($result['results']) && is_array($result['results']) ? $result['results'] : [];
+    foreach ($batch as $row) {
+      $rows[] = $row;
+    }
+
+    $cursor = ! empty($result['has_more']) && ! empty($result['next_cursor']) ? $result['next_cursor'] : null;
+  } while ($cursor);
+
+  return $rows;
+}
+
+/**
+ * @return array|WP_Error
+ */
+function ct_notion_get_page($uuid) {
+  return ct_notion_request('GET', '/pages/' . $uuid);
+}
+
+/**
+ * @return array|WP_Error
+ */
+function ct_notion_update_page($uuid, $props) {
+  $result = ct_notion_request('PATCH', '/pages/' . $uuid, ['properties' => $props]);
+  ct_notion_throttle();
+  return $result;
+}
+
+/**
+ * @param  string $db_id Database to create the row in.
+ * @return array|WP_Error
+ */
+function ct_notion_create_page($db_id, $props) {
+  $result = ct_notion_request('POST', '/pages', [
+    'parent'     => ['database_id' => $db_id],
+    'properties' => $props,
+  ]);
+
+  ct_notion_throttle();
+  return $result;
+}
+
+/** Notion allows roughly 3 requests/second averaged. */
+function ct_notion_throttle() {
+  usleep(350000);
+}
+
+function ct_notion_clip($text) {
+  return mb_substr((string) $text, 0, CT_NOTION_TEXT_LIMIT);
+}
+
+function ct_notion_prop_title($text) {
+  return ['title' => [['text' => ['content' => ct_notion_clip($text)]]]];
+}
+
+function ct_notion_prop_rich_text($text) {
+  $text = ct_notion_clip($text);
+  return ['rich_text' => '' === $text ? [] : [['text' => ['content' => $text]]]];
+}
+
+function ct_notion_prop_number($number) {
+  return ['number' => null === $number ? null : (int) $number];
+}
+
+function ct_notion_prop_url($url) {
+  return ['url' => '' === $url ? null : $url];
+}
+
+function ct_notion_prop_select($name) {
+  return ['select' => '' === $name ? null : ['name' => $name]];
+}
+
+function ct_notion_prop_checkbox($checked) {
+  return ['checkbox' => (bool) $checked];
+}
+
+/** Flattens a title or rich_text property to a plain string. */
+function ct_notion_read_plain($prop) {
+  $type  = isset($prop['type']) ? $prop['type'] : '';
+  $parts = isset($prop[$type]) ? $prop[$type] : [];
+
+  if ( ! is_array($parts)) {
+    return '';
+  }
+
+  $out = '';
+  foreach ($parts as $part) {
+    $out .= isset($part['plain_text']) ? $part['plain_text'] : '';
+  }
+
+  return $out;
+}
+
+function ct_notion_read_number($prop) {
+  return isset($prop['number']) ? $prop['number'] : null;
+}
+
+function ct_notion_read_url($prop) {
+  return isset($prop['url']) ? (string) $prop['url'] : '';
+}
+
+function ct_notion_read_select($prop) {
+  return isset($prop['select']['name']) ? (string) $prop['select']['name'] : '';
+}
+
+function ct_notion_read_checkbox($prop) {
+  return ! empty($prop['checkbox']);
+}
