@@ -90,6 +90,7 @@ abstract class CT_Notion_Post_Sync
     $matched_rows     = 0;
     $retyped          = [];
     $duplicate_groups = [];
+    $ignored          = [];
 
     foreach ($posts as $id => $post) {
       if (empty($rows_by_id[$id])) {
@@ -101,10 +102,29 @@ abstract class CT_Notion_Post_Sync
         continue;
       }
 
-      $matched_posts++;
-      $matched_rows += count($rows_by_id[$id]);
+      $active_rows = [];
 
       foreach ($rows_by_id[$id] as $row) {
+        if ($this->is_ignored($row)) {
+          $ignored[] = [
+            'ID'    => $id,
+            'title' => $this->trim_col($post->post_title),
+            'url'   => $row['url'],
+          ];
+          continue;
+        }
+
+        $active_rows[] = $row;
+      }
+
+      if ( ! $active_rows) {
+        continue;
+      }
+
+      $matched_posts++;
+      $matched_rows += count($active_rows);
+
+      foreach ($active_rows as $row) {
         $declared = $this->row_type($row);
 
         if ($declared !== $this->type_value()) {
@@ -117,12 +137,12 @@ abstract class CT_Notion_Post_Sync
         }
       }
 
-      if (count($rows_by_id[$id]) > 1) {
+      if (count($active_rows) > 1) {
         $duplicate_groups[] = [
           'ID'    => $id,
-          'rows'  => count($rows_by_id[$id]),
+          'rows'  => count($active_rows),
           'title' => $post->post_title,
-          'urls'  => implode(' ', wp_list_pluck($rows_by_id[$id], 'url')),
+          'urls'  => implode(' ', wp_list_pluck($active_rows, 'url')),
         ];
       }
     }
@@ -134,6 +154,15 @@ abstract class CT_Notion_Post_Sync
       $row_id = $this->row_wp_id($row);
 
       if (null === $row_id || isset($posts[$row_id]) || $this->row_type($row) !== $this->type_value()) {
+        continue;
+      }
+
+      if ($this->is_ignored($row)) {
+        $ignored[] = [
+          'ID'    => $row_id,
+          'title' => ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_TITLE)),
+          'url'   => $row['url'],
+        ];
         continue;
       }
 
@@ -152,6 +181,7 @@ abstract class CT_Notion_Post_Sync
     WP_CLI::log(sprintf('  duplicate ID groups    %d (%d extra rows)', count($duplicate_groups), $matched_rows - $matched_posts));
     WP_CLI::log(sprintf('  wrong wp_post_type     %d (sync corrects these)', count($retyped)));
     WP_CLI::log(sprintf('  matching nothing in WP %d', count($orphans)));
+    WP_CLI::log(sprintf('  Status=Ignore          %d (sync leaves these alone)', count($ignored)));
     WP_CLI::log(sprintf('  with no ID at all      %d', count($index['rows_no_id'])));
     WP_CLI::log(sprintf('%s with no Notion row: %d', ucfirst($this->nouns()), count($missing)));
     WP_CLI::log('');
@@ -184,14 +214,21 @@ abstract class CT_Notion_Post_Sync
       WP_CLI::log('');
     }
 
+    if ($ignored) {
+      WP_CLI::log('Rows with Status=Ignore (sync leaves these alone):');
+      WP_CLI\Utils\format_items('table', $ignored, ['ID', 'title', 'url']);
+      WP_CLI::log('');
+    }
+
     WP_CLI::success(sprintf(
-      '%d/%d %s present in Notion. %d orphan row(s), %d duplicate group(s), %d mistyped.',
+      '%d/%d %s present in Notion. %d orphan row(s), %d duplicate group(s), %d mistyped, %d ignored (Status=Ignore).',
       $matched_posts,
       count($posts),
       $this->nouns(),
       count($orphans),
       count($duplicate_groups),
-      count($retyped)
+      count($retyped),
+      count($ignored)
     ));
   }
 

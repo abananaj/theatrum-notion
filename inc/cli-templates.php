@@ -48,6 +48,7 @@ abstract class CT_Notion_Files_Sync
     $missing    = [];
     $matched    = 0;
     $overridden = [];
+    $ignored    = [];
 
     foreach ($index['files'] as $key => $file) {
       // A DB shadow is a fact about the file, not about whether Notion knows it yet.
@@ -60,7 +61,17 @@ abstract class CT_Notion_Files_Sync
         continue;
       }
 
-      $matched++;
+      $active_rows = array_values(array_filter($index['rows_by_name'][$key], function ($row) use (&$ignored, $file) {
+        if ($this->is_ignored($row)) {
+          $ignored[] = ['name' => $file['name'], 'url' => $row['url']];
+          return false;
+        }
+        return true;
+      }));
+
+      if ($active_rows) {
+        $matched++;
+      }
     }
 
     $extra      = [];
@@ -79,6 +90,10 @@ abstract class CT_Notion_Files_Sync
 
       if ( ! isset($index['files'][$key])) {
         foreach ($rows as $row) {
+          if ($this->is_ignored($row)) {
+            $ignored[] = ['name' => $name, 'url' => $row['url']];
+            continue;
+          }
           $extra[] = ['name' => $name, 'url' => $row['url']];
         }
       }
@@ -92,6 +107,7 @@ abstract class CT_Notion_Files_Sync
     WP_CLI::log(sprintf('  matching a file        %d', $matched));
     WP_CLI::log(sprintf('  matching no file       %d', count($extra)));
     WP_CLI::log(sprintf('  duplicate names        %d', count($duplicates)));
+    WP_CLI::log(sprintf('  Status=Ignore          %d (sync leaves these alone)', count($ignored)));
     WP_CLI::log(sprintf('Files with no Notion row %d', count($missing)));
     WP_CLI::log('');
 
@@ -119,13 +135,20 @@ abstract class CT_Notion_Files_Sync
       WP_CLI::log('');
     }
 
+    if ($ignored) {
+      WP_CLI::log('Rows with Status=Ignore (sync leaves these alone):');
+      WP_CLI\Utils\format_items('table', $ignored, ['name', 'url']);
+      WP_CLI::log('');
+    }
+
     WP_CLI::success(sprintf(
-      '%d/%d %s files present in Notion. %d row(s) match no file, %d file(s) overridden in the DB.',
+      '%d/%d %s files present in Notion. %d row(s) match no file, %d file(s) overridden in the DB, %d ignored (Status=Ignore).',
       $matched,
       count($index['files']),
       $this->noun(),
       count($extra),
-      count($overridden)
+      count($overridden),
+      count($ignored)
     ));
   }
 

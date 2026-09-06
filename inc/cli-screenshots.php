@@ -248,6 +248,7 @@ class CT_Notion_Screenshots_Command
     $no_capture  = 0;
     $no_row      = 0;
     $duplicates  = 0;
+    $ignored     = 0;
 
     foreach ($report as $r) {
       if (count($r['rows']) > 1) {
@@ -256,6 +257,11 @@ class CT_Notion_Screenshots_Command
 
       switch ($r['status']) {
         case 'matched':
+          if ($this->is_ignored($r['rows'][0])) {
+            $ignored++;
+            break;
+          }
+
           $current = $this->read_field($r['rows'][0], $prop, 'files');
           if ($this->field_matches('files', $current, ['filename' => $r['filename']])) {
             $filled++;
@@ -284,8 +290,9 @@ class CT_Notion_Screenshots_Command
     WP_CLI::log(sprintf('  no capture on disk       %d', $no_capture));
     WP_CLI::log(sprintf('  no Notion row            %d', $no_row));
     WP_CLI::log(sprintf('  duplicate rows           %d', $duplicates));
+    WP_CLI::log(sprintf('  Status=Ignore            %d (sync leaves these alone)', $ignored));
 
-    WP_CLI::success(sprintf('%s/%s %s @ %s carry a file.', $filled, count($report), $kind, $prop));
+    WP_CLI::success(sprintf('%s/%s %s @ %s carry a file. %d ignored (Status=Ignore).', $filled, count($report), $kind, $prop, $ignored));
   }
 
   /**
