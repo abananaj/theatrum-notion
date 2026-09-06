@@ -54,6 +54,17 @@ abstract class CT_Notion_Post_Sync
     return false;
   }
 
+  /**
+   * One-line heads-up printed before this sync writes anything. Empty = none.
+   *
+   * Pages and patterns write a property (wp_post_tags, wp_pattern_category) that
+   * `wp notion pull-terms` also writes, the other direction - this sync would silently
+   * overwrite a Notion-side tag/category edit that pull-terms hasn't pulled in yet.
+   */
+  protected function sync_reminder() {
+    return '';
+  }
+
   protected function database_id() {
     $db_id = ct_notion_database_id();
     if (is_wp_error($db_id)) {
@@ -186,6 +197,11 @@ abstract class CT_Notion_Post_Sync
 
   /** Push the mapped properties into Notion. */
   protected function run_sync($assoc_args) {
+    $reminder = $this->sync_reminder();
+    if ($reminder) {
+      WP_CLI::warning($reminder);
+    }
+
     $dry_run = ! empty($assoc_args['dry-run']);
     $adopt   = $this->supports_adopt() && ! empty($assoc_args['adopt']);
     $context = $this->sync_context();

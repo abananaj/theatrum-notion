@@ -39,6 +39,10 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
     return true;
   }
 
+  protected function sync_reminder() {
+    return 'wp_post_tags is WordPress -> Notion here. If tags were hand-edited in Notion since the last pull, run `wp notion pull-terms sync` first or this overwrites them.';
+  }
+
   protected function sync_context() {
     $config = ct_notion_config();
     if (is_wp_error($config)) {

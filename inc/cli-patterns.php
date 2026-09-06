@@ -39,6 +39,10 @@ class CT_Notion_Patterns_Command extends CT_Notion_Post_Sync
     return 'patterns';
   }
 
+  protected function sync_reminder() {
+    return 'wp_pattern_category is WordPress -> Notion here. If categories were hand-edited in Notion since the last pull, run `wp notion pull-terms sync` first or this overwrites them.';
+  }
+
   /**
    * Report drift between WordPress patterns and the Notion database. Read-only.
    *

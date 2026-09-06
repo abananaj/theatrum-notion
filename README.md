@@ -51,6 +51,11 @@ post's live tags is more visible than anything the forward direction does. Full 
 [`THEATRUM_NOTION.md`](../../../.build/THEATRUM_NOTION.md); design reasoning (why matching
 is exact, not a bracket-reconstruction) in `.build/notes/notion-pull-terms-plan.md`.
 
+`wp notion pages sync` / `patterns sync` still write these same two properties the other
+way, so each prints a one-time reminder to run `pull-terms sync` first if Notion's side was
+hand-edited since the last pull — before doing anything else, including under `wp notion
+all sync`.
+
 ## Documentation
 
 **[`.build/THEATRUM_NOTION.md`](../../../.build/THEATRUM_NOTION.md)** — the single source of
