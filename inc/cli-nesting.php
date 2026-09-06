@@ -29,6 +29,11 @@ class CT_Notion_Nesting_Command
   // is a whitelist, so a production row cannot be created without widening that whitelist.
   const UNMAPPED_SECTIONS = ['production', 'event', 'post'];
 
+  // Default sources: page and template/part (pattern is unconditional in ct_np_build). The
+  // wider CPTs theatrum-audit also tracks (production, event, post) are out of scope for this
+  // database by default - pass --post-type explicitly to widen the scan.
+  const DEFAULT_TYPES = ['page', 'template'];
+
   /** Required by the trait; this command diffs one property, not a whole row. */
   protected function field_map() {
     return [];
@@ -44,7 +49,7 @@ class CT_Notion_Nesting_Command
    * ## OPTIONS
    *
    * [--post-type=<types>]
-   * : Restrict the sources scanned. Comma-separated. Default: theatrum-audit's config.
+   * : Restrict the sources scanned. Comma-separated. Default: page,template — pass production,event,post explicitly to widen it.
    *
    * ## EXAMPLES
    *
@@ -63,7 +68,7 @@ class CT_Notion_Nesting_Command
    * ## OPTIONS
    *
    * [--post-type=<types>]
-   * : Restrict the sources scanned. Comma-separated. Default: theatrum-audit's config.
+   * : Restrict the sources scanned. Comma-separated. Default: page,template — pass production,event,post explicitly to widen it.
    *
    * [--dry-run]
    * : Report what would be written and stop.
@@ -111,7 +116,7 @@ class CT_Notion_Nesting_Command
     }
 
     $types = \WP_CLI\Utils\get_flag_value($assoc_args, 'post-type', '');
-    $types = $types ? array_map('trim', explode(',', $types)) : [];
+    $types = $types ? array_map('trim', explode(',', $types)) : self::DEFAULT_TYPES;
 
     return ct_np_build(ct_audit_config(), ['post_types' => $types]);
   }
