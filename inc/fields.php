@@ -95,6 +95,8 @@ trait CT_Notion_Field_Map
         return ct_notion_prop_checkbox($value);
       case 'multi_select':
         return ct_notion_prop_multi_select($value);
+      case 'relation':
+        return ct_notion_prop_relation($value);
       case 'files':
         return ct_notion_prop_files($value['upload_id'], $value['filename']);
     }
@@ -120,6 +122,8 @@ trait CT_Notion_Field_Map
         return ct_notion_read_checkbox($prop);
       case 'multi_select':
         return ct_notion_read_multi_select($prop);
+      case 'relation':
+        return ct_notion_read_relation($prop, isset($row['id']) ? $row['id'] : '');
       case 'files':
         return ct_notion_read_files($prop);
     }
@@ -137,7 +141,7 @@ trait CT_Notion_Field_Map
     }
 
     // Order is Notion's to choose, so compare as sets.
-    if ('multi_select' === $kind) {
+    if ('multi_select' === $kind || 'relation' === $kind) {
       $a = array_unique(array_map('strval', (array) $current));
       $b = array_unique(array_map('strval', (array) $desired));
       sort($a);

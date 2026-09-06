@@ -49,6 +49,10 @@ const CT_NOTION_PROP_ROW_STATUS = 'Status';
 // WordPress. A WordPress fact, not Notion bookkeeping.
 const CT_NOTION_PROP_SYNCED = 'wp_synced_pattern';
 
+// The self-relation holding a row's directly embedded patterns. Its synced twin
+// wp_included_in is maintained by Notion and must never be written by this tool.
+const CT_NOTION_PROP_INCLUDES = 'wp_includes_pattern';
+
 // Notion rejects a text value longer than this.
 const CT_NOTION_TEXT_LIMIT = 2000;
 
@@ -361,4 +365,92 @@ function ct_notion_read_multi_select($prop) {
   sort($names);
 
   return $names;
+}
+
+/**
+ * One page of a single property, for values a query response truncates.
+ *
+ * @param  string $page_id Notion page uuid.
+ * @param  string $prop_id Property id (not its name); url-encoded already by Notion.
+ * @return array|WP_Error
+ */
+function ct_notion_page_property($page_id, $prop_id, $cursor = null) {
+  $path = '/pages/' . $page_id . '/properties/' . $prop_id;
+
+  if ($cursor) {
+    $path .= '?start_cursor=' . rawurlencode($cursor);
+  }
+
+  return ct_notion_request('GET', $path);
+}
+
+function ct_notion_prop_relation($uuids) {
+  $items = [];
+
+  foreach (array_unique((array) $uuids) as $uuid) {
+    if ('' !== (string) $uuid) {
+      $items[] = ['id' => (string) $uuid];
+    }
+  }
+
+  return ['relation' => $items];
+}
+
+/**
+ * Related page uuids, sorted so comparing against the desired set is order-insensitive.
+ *
+ * A query response caps a relation at 25 entries and sets has_more; the rest only comes
+ * from the property endpoint. One page here embeds 48 patterns, so without the fallback
+ * its 25 would never match its 48 and the row would be rewritten on every run.
+ *
+ * @param  array  $prop    The property as the query returned it.
+ * @param  string $page_id Needed only to page past the cap.
+ * @return string[]
+ */
+function ct_notion_read_relation($prop, $page_id = '') {
+  $ids = [];
+
+  if (isset($prop['relation']) && is_array($prop['relation'])) {
+    foreach ($prop['relation'] as $item) {
+      if (isset($item['id'])) {
+        $ids[] = (string) $item['id'];
+      }
+    }
+  }
+
+  if ( ! empty($prop['has_more']) && '' !== $page_id && isset($prop['id'])) {
+    $ids = ct_notion_relation_rest($page_id, $prop['id'], $ids);
+  }
+
+  $ids = array_unique($ids);
+  sort($ids);
+
+  return $ids;
+}
+
+/** Follows next_cursor until the whole relation is in hand. */
+function ct_notion_relation_rest($page_id, $prop_id, $ids) {
+  $cursor = null;
+
+  do {
+    $result = ct_notion_page_property($page_id, $prop_id, $cursor);
+
+    if (is_wp_error($result)) {
+      // Report what we have rather than failing the run; the diff errs toward rewriting.
+      if (defined('WP_CLI') && WP_CLI) {
+        WP_CLI::warning(sprintf('Could not page relation on %s: %s', $page_id, $result->get_error_message()));
+      }
+      return $ids;
+    }
+
+    foreach (isset($result['results']) ? (array) $result['results'] : [] as $item) {
+      if (isset($item['relation']['id'])) {
+        $ids[] = (string) $item['relation']['id'];
+      }
+    }
+
+    $cursor = ! empty($result['has_more']) && ! empty($result['next_cursor']) ? $result['next_cursor'] : null;
+  } while ($cursor);
+
+  return $ids;
 }
