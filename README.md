@@ -11,7 +11,7 @@ wp notion patterns status
 wp notion templates status
 wp notion parts status
 wp notion <target> sync --dry-run
-wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-breakpoints captures
+wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-audit captures
 ```
 
 > **Local-only tool.** A development aid. Not part of the deploy, never run from dev or
@@ -44,7 +44,7 @@ alongside the breakpoint-audit and screenshot-sync commands.
 | `inc/cli-pages.php` | `wp notion pages` |
 | `inc/cli-patterns.php` | `wp notion patterns` |
 | `inc/cli-templates.php` | `wp notion templates` / `wp notion parts` — filename-keyed; these are files, not posts. |
-| `inc/cli-screenshots.php` | `wp notion screenshots` — fills `desktop`/`tablet`/`mobile` from `theatrum-breakpoints` captures. |
+| `inc/cli-screenshots.php` | `wp notion screenshots` — fills `desktop`/`tablet`/`mobile` from `theatrum-audit` captures. |
 | `inc/cli-all.php` | `wp notion all` — runs the four wp_posts commands in order. |
 
 Loaded via `../theatrum-notion-loader.php` (mu-plugins don't recurse into subdirectories).

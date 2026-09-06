@@ -2,10 +2,10 @@
 
 /**
  * `wp notion screenshots status|sync|verify` — fills the desktop/tablet/mobile file
- * properties on existing Notion rows from theatrum-breakpoints captures.
+ * properties on existing Notion rows from theatrum-audit captures.
  *
  * Unlike the post/pattern/template syncs this never creates or retypes a Notion row - it
- * only attaches files to rows that already match. The contract with theatrum-breakpoints is
+ * only attaches files to rows that already match. The contract with theatrum-audit is
  * manifest.json plus the PNGs on disk; this file reads that folder and knows nothing else
  * about how it was produced.
  *
@@ -23,7 +23,7 @@ class CT_Notion_Screenshots_Command
 {
   use CT_Notion_Field_Map;
 
-  // Viewport key (matches theatrum-breakpoints config.json and capture filenames) -> the
+  // Viewport key (matches theatrum-audit config.json and capture filenames) -> the
   // Notion property it fills. These are deliberately not wp_-prefixed: they belong to this
   // sync, not to the wp_posts mirror.
   const BREAKPOINT_PROPS = [
@@ -60,7 +60,7 @@ class CT_Notion_Screenshots_Command
    * : 1_desktop, 2_tablet or 3_mobile. Default: all three.
    *
    * [--run=<name>]
-   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp breakpoints`.
+   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp audit`.
    *
    * ## EXAMPLES
    *
@@ -92,7 +92,7 @@ class CT_Notion_Screenshots_Command
    * : 1_desktop, 2_tablet or 3_mobile. Default: all three.
    *
    * [--run=<name>]
-   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp breakpoints`.
+   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp audit`.
    *
    * [--limit=<n>]
    * : Only process the first N pending rows, across the requested kinds/breakpoints.
@@ -211,7 +211,7 @@ class CT_Notion_Screenshots_Command
    * : 1_desktop, 2_tablet or 3_mobile. Default: all three.
    *
    * [--run=<name>]
-   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp breakpoints`.
+   * : Run folder under .audit/breakpoints. Default: today's, same naming as `wp audit`.
    *
    * ## EXAMPLES
    *
@@ -508,16 +508,16 @@ class CT_Notion_Screenshots_Command
     return $requested;
   }
 
-  /** Resolves --run to an absolute, existing directory. Never creates one - that is `wp breakpoints`'s job. */
+  /** Resolves --run to an absolute, existing directory. Never creates one - that is `wp audit`'s job. */
   private function run_dir($assoc_args) {
     $name = isset($assoc_args['run']) ? (string) $assoc_args['run'] : $this->default_run_name();
-    $base = defined('THEATRUM_BREAKPOINTS_OUTPUT') ? untrailingslashit(THEATRUM_BREAKPOINTS_OUTPUT) : untrailingslashit(ABSPATH) . '/.audit/breakpoints';
+    $base = defined('THEATRUM_AUDIT_OUTPUT') ? untrailingslashit(THEATRUM_AUDIT_OUTPUT) : untrailingslashit(ABSPATH) . '/.audit/breakpoints';
     $dir  = $base . '/' . $name;
 
     if ( ! is_dir($dir)) {
       $available = $this->list_runs($base);
       WP_CLI::error(sprintf(
-        'No run folder at %s.%s Pass --run=<name>, or capture one first with `wp breakpoints run`.',
+        'No run folder at %s.%s Pass --run=<name>, or capture one first with `wp audit run`.',
         $dir,
         $available ? ' Available: ' . implode(', ', $available) . '.' : ''
       ));
@@ -536,7 +536,7 @@ class CT_Notion_Screenshots_Command
     }));
   }
 
-  /** theatrum-breakpoints' own config.json - read-only, for the two things it defines that
+  /** theatrum-audit's own config.json - read-only, for the two things it defines that
    * this sync needs to agree with: the run-folder naming and the template name/file aliases. */
   private function breakpoints_config() {
     static $config = null;
@@ -545,9 +545,9 @@ class CT_Notion_Screenshots_Command
       return $config;
     }
 
-    $path = defined('THEATRUM_BREAKPOINTS_DIR')
-      ? untrailingslashit(THEATRUM_BREAKPOINTS_DIR) . '/config.json'
-      : untrailingslashit(WPMU_PLUGIN_DIR) . '/theatrum-breakpoints/config.json';
+    $path = defined('THEATRUM_AUDIT_DIR')
+      ? untrailingslashit(THEATRUM_AUDIT_DIR) . '/config.json'
+      : untrailingslashit(WPMU_PLUGIN_DIR) . '/theatrum-audit/config.json';
 
     $decoded = file_exists($path) ? json_decode(file_get_contents($path), true) : null;
     $config  = is_array($decoded) ? $decoded : [];
@@ -555,7 +555,7 @@ class CT_Notion_Screenshots_Command
     return $config;
   }
 
-  /** Same "sept5" naming as CT_Breakpoints_Command::today(). */
+  /** Same "sept5" naming as CT_Audit_Command::today(). */
   private function default_run_name() {
     $months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sept', 'oct', 'nov', 'dec'];
     $config = $this->breakpoints_config();
@@ -596,7 +596,7 @@ class CT_Notion_Screenshots_Command
     $path = $run_dir . '/manifest.json';
 
     if ( ! file_exists($path)) {
-      WP_CLI::error(sprintf('No manifest.json in %s. Run `wp breakpoints manifest` first.', $run_dir));
+      WP_CLI::error(sprintf('No manifest.json in %s. Run `wp audit manifest` first.', $run_dir));
     }
 
     $decoded = json_decode(file_get_contents($path), true);
