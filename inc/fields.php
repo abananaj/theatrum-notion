@@ -95,6 +95,8 @@ trait CT_Notion_Field_Map
         return ct_notion_prop_checkbox($value);
       case 'multi_select':
         return ct_notion_prop_multi_select($value);
+      case 'files':
+        return ct_notion_prop_files($value['upload_id'], $value['filename']);
     }
 
     WP_CLI::error(sprintf('Unknown Notion property kind "%s".', $kind));
@@ -118,6 +120,8 @@ trait CT_Notion_Field_Map
         return ct_notion_read_checkbox($prop);
       case 'multi_select':
         return ct_notion_read_multi_select($prop);
+      case 'files':
+        return ct_notion_read_files($prop);
     }
 
     return null;
@@ -140,6 +144,11 @@ trait CT_Notion_Field_Map
       sort($b);
 
       return $a === $b;
+    }
+
+    // The uploaded filename encodes a content hash, so a filename match is a content match.
+    if ('files' === $kind) {
+      return (array) $current === [(string) $desired['filename']];
     }
 
     return (string) $current === (string) $desired;

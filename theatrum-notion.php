@@ -20,6 +20,9 @@ define('THEATRUM_NOTION_PLUGIN_DIR', plugin_dir_path(__FILE__));
 // Notion REST client + property encoders/readers
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/client.php';
 
+// File-upload support (screenshots); needs client.php's request choke point and config.
+require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/files.php';
+
 // Declarative property map; must load before the engines that `use` the trait.
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/fields.php';
 
@@ -30,4 +33,5 @@ require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/sync-base.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-pages.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-patterns.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-templates.php';
+require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-screenshots.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-all.php';

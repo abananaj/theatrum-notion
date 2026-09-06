@@ -11,6 +11,7 @@ wp notion patterns status
 wp notion templates status
 wp notion parts status
 wp notion <target> sync --dry-run
+wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-breakpoints captures
 ```
 
 > **Local-only tool.** A development aid. Not part of the deploy, never run from dev or
@@ -37,12 +38,14 @@ alongside the breakpoint-audit and screenshot-sync commands.
 |---|---|
 | `theatrum-notion.php` | Bootstrap. `fields.php` then `sync-base.php` load before the commands. |
 | `inc/client.php` | REST client, retry/throttle, property encoders + readers. |
-| `inc/fields.php` | `CT_Notion_Field_Map` — declarative property map, shared by both engines. |
+| `inc/files.php` | File-upload support — reserve, send bytes, `files` property encode/read. |
+| `inc/fields.php` | `CT_Notion_Field_Map` — declarative property map, shared by every engine. |
 | `inc/sync-base.php` | `CT_Notion_Post_Sync` — post-ID-keyed engine (pages, patterns). |
 | `inc/cli-pages.php` | `wp notion pages` |
 | `inc/cli-patterns.php` | `wp notion patterns` |
 | `inc/cli-templates.php` | `wp notion templates` / `wp notion parts` — filename-keyed; these are files, not posts. |
-| `inc/cli-all.php` | `wp notion all` — runs the four in order. |
+| `inc/cli-screenshots.php` | `wp notion screenshots` — fills `desktop`/`tablet`/`mobile` from `theatrum-breakpoints` captures. |
+| `inc/cli-all.php` | `wp notion all` — runs the four wp_posts commands in order. |
 
 Loaded via `../theatrum-notion-loader.php` (mu-plugins don't recurse into subdirectories).
 No Composer dependency — core `wp_remote_request()` only.

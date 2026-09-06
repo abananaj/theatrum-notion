@@ -24,8 +24,8 @@ if ( ! defined('ABSPATH')) {
 
 const CT_NOTION_API = 'https://api.notion.com/v1';
 
-// Pinned. 2025-09-03 replaces databases/{id}/query with data-source endpoints.
-const CT_NOTION_VERSION = '2022-06-28';
+// Pinned. 2025-09-03 replaces databases/{id}/query with data-source endpoints; needed for file uploads.
+const CT_NOTION_VERSION = '2025-09-03';
 
 // Notion property names as the REST API reports them. Only wp_-prefixed ones are synced.
 const CT_NOTION_PROP_TITLE    = 'wp_post_title';
@@ -161,12 +161,45 @@ function ct_notion_request($method, $path, $body = null) {
 }
 
 /**
+ * The database's data source id, derived from its database id and memoised per process.
+ * 2025-09-03 moved querying from /databases/{id}/query to /data_sources/{id}/query.
+ *
+ * @param  string $db_id Notion database id.
+ * @return string|WP_Error
+ */
+function ct_notion_data_source_id($db_id) {
+  static $cache = [];
+
+  if (isset($cache[$db_id])) {
+    return $cache[$db_id];
+  }
+
+  $result = ct_notion_request('GET', '/databases/' . $db_id);
+  if (is_wp_error($result)) {
+    return $result;
+  }
+
+  $source_id = isset($result['data_sources'][0]['id']) ? $result['data_sources'][0]['id'] : '';
+  if ('' === $source_id) {
+    return new WP_Error('ct_notion_no_data_source', sprintf('Database %s reports no data sources.', $db_id));
+  }
+
+  $cache[$db_id] = $source_id;
+  return $source_id;
+}
+
+/**
  * Every row in one database, following pagination. 100 rows per request.
  *
  * @param  string $db_id Notion database id.
  * @return array[]|WP_Error
  */
 function ct_notion_query_all_rows($db_id) {
+  $source_id = ct_notion_data_source_id($db_id);
+  if (is_wp_error($source_id)) {
+    return $source_id;
+  }
+
   $rows   = [];
   $cursor = null;
 
@@ -176,7 +209,7 @@ function ct_notion_query_all_rows($db_id) {
       $body['start_cursor'] = $cursor;
     }
 
-    $result = ct_notion_request('POST', '/databases/' . $db_id . '/query', $body);
+    $result = ct_notion_request('POST', '/data_sources/' . $source_id . '/query', $body);
     if (is_wp_error($result)) {
       return $result;
     }
