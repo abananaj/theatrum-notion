@@ -122,6 +122,7 @@ class CT_Notion_Screenshots_Command
     $no_capture = 0;
     $no_row     = 0;
     $unchanged  = 0;
+    $ignored    = 0;
 
     foreach ($this->kinds($assoc_args) as $kind) {
       foreach ($this->breakpoints($assoc_args) as $bp) {
@@ -138,7 +139,13 @@ class CT_Notion_Screenshots_Command
             continue;
           }
 
-          $row     = $r['rows'][0];
+          $row = $r['rows'][0];
+
+          if ($this->is_ignored($row)) {
+            $ignored++;
+            continue;
+          }
+
           $current = $this->read_field($row, $prop, 'files');
           $changed = ! $this->field_matches('files', $current, ['filename' => $r['filename']]);
 
@@ -180,9 +187,10 @@ class CT_Notion_Screenshots_Command
     }
 
     $summary = sprintf(
-      '%d written, %d unchanged, %d failed. %d no capture on disk, %d no Notion row.',
+      '%d written, %d unchanged, %d ignored (Status=Ignore), %d failed. %d no capture on disk, %d no Notion row.',
       $written,
       $unchanged,
+      $ignored,
       $failed,
       $no_capture,
       $no_row

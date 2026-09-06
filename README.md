@@ -22,6 +22,9 @@ wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-audit 
 >
 > **Only `wp_`-prefixed Notion properties are written.** Everything else in the database is
 > hand-maintained and never touched.
+>
+> **Set `Status` to `Ignore` and every sync — including `screenshots` — leaves that row
+> alone.** It still shows up in the counts, just as `ignored` instead of `unchanged`.
 
 ## Documentation
 

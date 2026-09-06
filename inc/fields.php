@@ -158,6 +158,11 @@ trait CT_Notion_Field_Map
     return isset($row['properties'][$name]) ? $row['properties'][$name] : [];
   }
 
+  /** Hand-set escape hatch: a row with Status = Ignore is never written to by any sync. */
+  protected function is_ignored($row) {
+    return 'Ignore' === ct_notion_read_status($this->prop($row, CT_NOTION_PROP_ROW_STATUS));
+  }
+
   /**
    * Term names for one taxonomy, sorted so the diff against Notion is order-insensitive.
    *

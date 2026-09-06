@@ -207,6 +207,7 @@ abstract class CT_Notion_Post_Sync
     $adopted    = 0;
     $failed     = 0;
     $duplicates = 0;
+    $ignored    = 0;
     $pending    = [];
 
     foreach ($posts as $id => $post) {
@@ -255,6 +256,12 @@ abstract class CT_Notion_Post_Sync
       // Update every row carrying this ID so all copies stay correct. Merging them is a
       // human decision in Notion.
       foreach ($rows as $row) {
+        if ($this->is_ignored($row)) {
+          WP_CLI::log(sprintf('%-6s %-7d %s - Status is Ignore.', 'IGNORE', $id, $this->trim_col($post->post_title)));
+          $ignored++;
+          continue;
+        }
+
         $changes = $this->changed_props($row, $desired);
 
         if ( ! $changes) {
@@ -289,11 +296,12 @@ abstract class CT_Notion_Post_Sync
     $declined = count($pending) - $created;
 
     $summary = sprintf(
-      '%d written, %d created, %d adopted, %d unchanged, %d failed. %d %s sit on duplicate rows.',
+      '%d written, %d created, %d adopted, %d unchanged, %d ignored (Status=Ignore), %d failed. %d %s sit on duplicate rows.',
       $written,
       $created,
       $adopted,
       $skipped,
+      $ignored,
       $failed,
       $duplicates,
       $this->nouns()

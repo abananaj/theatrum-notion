@@ -138,6 +138,7 @@ abstract class CT_Notion_Files_Sync
     $written = 0;
     $skipped = 0;
     $failed  = 0;
+    $ignored = 0;
     $pending = [];
 
     foreach ($index['files'] as $key => $file) {
@@ -155,6 +156,12 @@ abstract class CT_Notion_Files_Sync
 
       // Update every row carrying this name so all copies stay correct.
       foreach ($index['rows_by_name'][$key] as $row) {
+        if ($this->is_ignored($row)) {
+          WP_CLI::log(sprintf('%-6s %s - Status is Ignore.', 'IGNORE', $file['name']));
+          $ignored++;
+          continue;
+        }
+
         $changes = $this->changed_props($row, $desired);
 
         if ( ! $changes) {
@@ -195,10 +202,11 @@ abstract class CT_Notion_Files_Sync
     }
 
     $summary = sprintf(
-      '%d written, %d created, %d unchanged, %d failed. %d Notion row(s) match no file (left alone).',
+      '%d written, %d created, %d unchanged, %d ignored (Status=Ignore), %d failed. %d Notion row(s) match no file (left alone).',
       $written,
       $created,
       $skipped,
+      $ignored,
       $failed,
       $extra
     );

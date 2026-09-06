@@ -40,6 +40,11 @@ const CT_NOTION_PROP_CATEGORY = 'wp_pattern_category';
 // Notion<->WP bookkeeping: whether this row still resolves to a live post. Only ever 'Synced'.
 const CT_NOTION_PROP_STATUS = 'wp_post_sync_status';
 
+// Hand-maintained, un-prefixed, never written by any sync - unrelated to the constant
+// above despite the similar name. A Notion "status"-type property (not "select"), so it
+// needs its own reader. 'Ignore' here means every sync leaves the row alone entirely.
+const CT_NOTION_PROP_ROW_STATUS = 'Status';
+
 // Patterns only, and unrelated to the above: whether the pattern is synced or unsynced in
 // WordPress. A WordPress fact, not Notion bookkeeping.
 const CT_NOTION_PROP_SYNCED = 'wp_synced_pattern';
@@ -329,6 +334,11 @@ function ct_notion_read_url($prop) {
 
 function ct_notion_read_select($prop) {
   return isset($prop['select']['name']) ? (string) $prop['select']['name'] : '';
+}
+
+/** Notion's native "status" property type - a different wire shape than "select". */
+function ct_notion_read_status($prop) {
+  return isset($prop['status']['name']) ? (string) $prop['status']['name'] : '';
 }
 
 function ct_notion_read_checkbox($prop) {
