@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Theatrum Notion
  * Plugin URI: https://chancetheater.org
- * Description: Local-only one-way WP-CLI sync of pages, patterns, templates and parts into the chance wp_posts Notion database.
+ * Description: Local-only WP-CLI sync of pages, patterns, templates and parts into the chance wp_posts Notion database. WordPress -> Notion, except one command (pull-terms) that pulls post_tag/wp_pattern_category the other way.
  * Version: 1.0.0
  * Author: Chance Theater
  * Text Domain: theatrum-notion
@@ -35,3 +35,6 @@ require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-patterns.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-templates.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-screenshots.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-all.php';
+
+// `wp notion pull-terms status|sync` — the one command that writes to WordPress.
+require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-pull-terms.php';

@@ -1,8 +1,8 @@
 # Theatrum Notion
 
-One-way sync of WordPress pages, patterns, templates and template parts into the
-`chance wp_posts` Notion database. WP-CLI only — no hooks, no cron, no admin UI, no runtime
-cost on the site.
+Sync of WordPress pages, patterns, templates and template parts into the `chance wp_posts`
+Notion database — WordPress → Notion, except one command that pulls the other way. WP-CLI
+only — no hooks, no cron, no admin UI, no runtime cost on the site.
 
 ```bash
 wp notion all status          # read-only drift report, all four targets
@@ -12,19 +12,44 @@ wp notion templates status
 wp notion parts status
 wp notion <target> sync --dry-run
 wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-audit captures
+wp notion pull-terms status   # the exception: reads post_tag/wp_pattern_category FROM Notion
 ```
 
 > **Local-only tool.** A development aid. Not part of the deploy, never run from dev or
 > prod. URLs come from `home_url()`, so rows get `chancetheater.local` links.
 >
 > WordPress is authoritative. Nothing is written back to WordPress, and no Notion row is
-> ever deleted or trashed.
+> ever deleted or trashed. **Except `wp notion pull-terms`** — the one deliberate exception,
+> see below.
 >
 > **Only `wp_`-prefixed Notion properties are written.** Everything else in the database is
 > hand-maintained and never touched.
 >
-> **Set `Status` to `Ignore` and every sync — including `screenshots` — leaves that row
-> alone.** It still shows up in the counts, just as `ignored` instead of `unchanged`.
+> **Set `Status` to `Ignore` and every sync — including `screenshots` and `pull-terms` —
+> leaves that row alone.** It still shows up in the counts, just as `ignored` instead of
+> `unchanged`.
+
+## `wp notion pull-terms` — the one command that writes to WordPress
+
+Pulls exactly two properties the other way: `wp_post_tags` → `post_tag` (pages) and
+`wp_pattern_category` → `wp_pattern_category` (patterns). Nothing else — not title, not
+sync status, no other property, ever.
+
+Matching is an **exact string match**, Notion option name against WP term name — no
+bracket/`" pg"` normalisation. This only works because WP term names are kept an exact
+match for their Notion option **by hand**; it is not a general reconciler. A Notion option
+with no matching WP term is skipped and reported, never created.
+
+```bash
+wp notion pull-terms status                    # read-only, both targets
+wp notion pull-terms sync --dry-run            # preview
+wp notion pull-terms sync --target=page --yes  # write, skip confirmation
+```
+
+`sync` stops and asks before writing anything unless `--dry-run` or `--yes` — replacing a
+post's live tags is more visible than anything the forward direction does. Full write-up in
+[`THEATRUM_NOTION.md`](../../../.build/THEATRUM_NOTION.md); design reasoning (why matching
+is exact, not a bracket-reconstruction) in `.build/notes/notion-pull-terms-plan.md`.
 
 ## Documentation
 
@@ -49,6 +74,7 @@ alongside the breakpoint-audit and screenshot-sync commands.
 | `inc/cli-templates.php` | `wp notion templates` / `wp notion parts` — filename-keyed; these are files, not posts. |
 | `inc/cli-screenshots.php` | `wp notion screenshots` — fills `desktop`/`tablet`/`mobile` from `theatrum-audit` captures. |
 | `inc/cli-all.php` | `wp notion all` — runs the four wp_posts commands in order. |
+| `inc/cli-pull-terms.php` | `wp notion pull-terms` — the one command that writes to WordPress; post_tag/wp_pattern_category only. |
 
 Loaded via `../theatrum-notion-loader.php` (mu-plugins don't recurse into subdirectories).
 No Composer dependency — core `wp_remote_request()` only.
