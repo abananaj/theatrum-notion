@@ -3,13 +3,13 @@
 /**
  * `wp notion pages status` and `wp notion pages sync`.
  *
- * Mirrors post_title / ID / post_name / permalink for post_type=page into the
- * "chance pages" database. The engine lives in sync-base.php.
+ * Mirrors title / ID / slug / permalink / menu_order / tags for post_type=page into the
+ * "chance wp_posts" database. The engine lives in sync-base.php.
  *
- * Only rows whose ID resolves to a live page are touched. A prior, unrelated pattern sync
- * left wp_block rows in this same database carrying sync_status=Synced, so this command
- * never writes sync_status=Unsynced - that would clobber their bookkeeping. Orphans are
- * surfaced by `status` and by filtering "URL is empty" in Notion.
+ * Only rows whose wp_post_id resolves to a live page are touched, and wp_post_sync_status
+ * is only ever written as 'Synced' - never 'Unsynced', which would clobber the bookkeeping
+ * on rows this command does not own. Orphans are surfaced by `status` and by filtering
+ * "wp_post_url is empty" in Notion.
  */
 
 if ( ! defined('WP_CLI') || ! WP_CLI) {
@@ -22,8 +22,8 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
     return 'page';
   }
 
-  protected function db_key() {
-    return 'pages_db';
+  protected function type_value() {
+    return 'page';
   }
 
   protected function noun() {
@@ -70,7 +70,7 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
   }
 
   /**
-   * Push page title, ID, post_name and URL into the Notion database.
+   * Push page title, ID, slug, URL, menu_order and tags into the Notion database.
    *
    * ## OPTIONS
    *
@@ -103,7 +103,7 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
   }
 
   /**
-   * @return array{title:string,id:int,slug:string,url:string}
+   * @return array{title:string,id:int,slug:string,url:string,order:int,tags:string[]}
    */
   protected function desired_values($post, $context) {
     return [
@@ -111,7 +111,51 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
       'id'    => (int) $post->ID,
       'slug'  => ct_notion_clip($post->post_name),
       'url'   => $context['url_base'] . wp_make_link_relative($this->permalink($post)),
+      'order' => (int) $post->menu_order,
+      'tags'  => $this->tags($post->ID),
     ];
+  }
+
+  protected function extra_field_map() {
+    return [
+      CT_NOTION_PROP_URL   => ['kind' => 'url',          'key' => 'url'],
+      CT_NOTION_PROP_ORDER => ['kind' => 'number',       'key' => 'order'],
+      CT_NOTION_PROP_TAGS  => ['kind' => 'multi_select', 'key' => 'tags'],
+    ];
+  }
+
+  /**
+   * post_tag term names normalised to the Notion option names: each "[...]" group becomes
+   * one option with a trailing " pg" dropped, so "[ICONS] [2-column pg]" is two options and
+   * an unbracketed name like "For Members" is kept whole. Notion creates any option name it
+   * has not seen, so a tag with no existing option is added rather than skipped.
+   *
+   * @return string[] Sorted, so the diff against Notion is order-insensitive.
+   */
+  private function tags($post_id) {
+    $options = [];
+
+    foreach ($this->term_names($post_id, 'post_tag') as $name) {
+      $groups = [];
+
+      if (preg_match_all('/\[([^\]]+)\]/', $name, $matches)) {
+        $groups = $matches[1];
+      } elseif ('' !== trim($name)) {
+        $groups = [$name];
+      }
+
+      foreach ($groups as $group) {
+        $option = trim(preg_replace('/\s+pg$/', '', trim($group)));
+        if ('' !== $option) {
+          $options[$option] = true;
+        }
+      }
+    }
+
+    $options = array_keys($options);
+    sort($options);
+
+    return $options;
   }
 
   /**
@@ -128,43 +172,6 @@ class CT_Notion_Pages_Command extends CT_Notion_Post_Sync
     $as_published->post_status = 'publish';
 
     return get_permalink($as_published);
-  }
-
-  protected function encode_all($desired) {
-    return [
-      CT_NOTION_PROP_TITLE  => ct_notion_prop_title($desired['title']),
-      CT_NOTION_PROP_ID     => ct_notion_prop_number($desired['id']),
-      CT_NOTION_PROP_SLUG   => ct_notion_prop_rich_text($desired['slug']),
-      CT_NOTION_PROP_URL    => ct_notion_prop_url($desired['url']),
-      CT_NOTION_PROP_STATUS => ct_notion_prop_select('Synced'),
-    ];
-  }
-
-  protected function changed_props($row, $desired) {
-    $changes = [];
-
-    if (ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_TITLE)) !== $desired['title']) {
-      $changes[CT_NOTION_PROP_TITLE] = ct_notion_prop_title($desired['title']);
-    }
-
-    $current_id = ct_notion_read_number($this->prop($row, CT_NOTION_PROP_ID));
-    if (null === $current_id || (int) $current_id !== $desired['id']) {
-      $changes[CT_NOTION_PROP_ID] = ct_notion_prop_number($desired['id']);
-    }
-
-    if (ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_SLUG)) !== $desired['slug']) {
-      $changes[CT_NOTION_PROP_SLUG] = ct_notion_prop_rich_text($desired['slug']);
-    }
-
-    if (ct_notion_read_url($this->prop($row, CT_NOTION_PROP_URL)) !== $desired['url']) {
-      $changes[CT_NOTION_PROP_URL] = ct_notion_prop_url($desired['url']);
-    }
-
-    if ('Synced' !== ct_notion_read_select($this->prop($row, CT_NOTION_PROP_STATUS))) {
-      $changes[CT_NOTION_PROP_STATUS] = ct_notion_prop_select('Synced');
-    }
-
-    return $changes;
   }
 }
 

@@ -3,15 +3,18 @@
 /**
  * `wp notion patterns status` and `wp notion patterns sync`.
  *
- * Mirrors post_title / ID / post_name / synced-status for post_type=wp_block into the
- * "Patterns" database. The engine lives in sync-base.php.
+ * Mirrors title / ID / slug / synced flag / categories for post_type=wp_block into the
+ * "chance wp_posts" database. The engine lives in sync-base.php.
  *
- * No URL is written: a wp_block has no public permalink, and the database has no URL
- * property. `Synced` is a WordPress fact - whether the pattern is a synced or an unsynced
- * pattern - not Notion bookkeeping, so it is derived and written like any other field.
+ * No wp_post_url is written: a wp_block has no public permalink.
  *
- * No --adopt: every row in this database already carries an ID, so there is nothing
- * ID-less to claim.
+ * wp_synced_pattern is a WordPress fact - whether the pattern is a synced or an unsynced
+ * pattern - and is unrelated to wp_post_sync_status, which is Notion<->WP bookkeeping.
+ *
+ * wp_pattern_category mirrors the taxonomy term names, x_Archived included: WordPress wins,
+ * so a pattern archived in WordPress loses whatever category Notion had for it.
+ *
+ * No --adopt: every pattern row already carries an ID, so there is nothing ID-less to claim.
  */
 
 if ( ! defined('WP_CLI') || ! WP_CLI) {
@@ -24,8 +27,8 @@ class CT_Notion_Patterns_Command extends CT_Notion_Post_Sync
     return 'wp_block';
   }
 
-  protected function db_key() {
-    return 'patterns_db';
+  protected function type_value() {
+    return 'pattern';
   }
 
   protected function noun() {
@@ -56,7 +59,7 @@ class CT_Notion_Patterns_Command extends CT_Notion_Post_Sync
   }
 
   /**
-   * Push pattern title, ID, post_name and synced status into the Notion database.
+   * Push pattern title, ID, slug, synced flag and categories into the Notion database.
    *
    * ## OPTIONS
    *
@@ -84,54 +87,29 @@ class CT_Notion_Patterns_Command extends CT_Notion_Post_Sync
   public function sync($args, $assoc_args) {
     $this->run_sync($assoc_args);
   }
-
   /**
-   * @return array{title:string,id:int,slug:string,synced:bool}
+   * @return array{title:string,id:int,slug:string,synced:bool,categories:string[]}
    */
   protected function desired_values($post, $context) {
     return [
-      'title'  => ct_notion_clip($post->post_title),
-      'id'     => (int) $post->ID,
-      'slug'   => ct_notion_clip($post->post_name),
-      'synced' => $this->is_synced_pattern($post->ID),
+      'title'      => ct_notion_clip($post->post_title),
+      'id'         => (int) $post->ID,
+      'slug'       => ct_notion_clip($post->post_name),
+      'synced'     => $this->is_synced_pattern($post->ID),
+      'categories' => $this->term_names($post->ID, 'wp_pattern_category'),
+    ];
+  }
+
+  protected function extra_field_map() {
+    return [
+      CT_NOTION_PROP_SYNCED   => ['kind' => 'checkbox',     'key' => 'synced'],
+      CT_NOTION_PROP_CATEGORY => ['kind' => 'multi_select', 'key' => 'categories'],
     ];
   }
 
   /** Unsynced patterns carry postmeta wp_pattern_sync_status = 'unsynced'; synced ones have none. */
   private function is_synced_pattern($post_id) {
     return 'unsynced' !== get_post_meta($post_id, 'wp_pattern_sync_status', true);
-  }
-
-  protected function encode_all($desired) {
-    return [
-      CT_NOTION_PROP_TITLE  => ct_notion_prop_title($desired['title']),
-      CT_NOTION_PROP_ID     => ct_notion_prop_number($desired['id']),
-      CT_NOTION_PROP_SLUG   => ct_notion_prop_rich_text($desired['slug']),
-      CT_NOTION_PROP_SYNCED => ct_notion_prop_checkbox($desired['synced']),
-    ];
-  }
-
-  protected function changed_props($row, $desired) {
-    $changes = [];
-
-    if (ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_TITLE)) !== $desired['title']) {
-      $changes[CT_NOTION_PROP_TITLE] = ct_notion_prop_title($desired['title']);
-    }
-
-    $current_id = ct_notion_read_number($this->prop($row, CT_NOTION_PROP_ID));
-    if (null === $current_id || (int) $current_id !== $desired['id']) {
-      $changes[CT_NOTION_PROP_ID] = ct_notion_prop_number($desired['id']);
-    }
-
-    if (ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_SLUG)) !== $desired['slug']) {
-      $changes[CT_NOTION_PROP_SLUG] = ct_notion_prop_rich_text($desired['slug']);
-    }
-
-    if (ct_notion_read_checkbox($this->prop($row, CT_NOTION_PROP_SYNCED)) !== $desired['synced']) {
-      $changes[CT_NOTION_PROP_SYNCED] = ct_notion_prop_checkbox($desired['synced']);
-    }
-
-    return $changes;
   }
 }
 

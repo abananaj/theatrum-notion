@@ -3,7 +3,7 @@
 /**
  * Plugin Name: Theatrum Notion
  * Plugin URI: https://chancetheater.org
- * Description: Local-only one-way WP-CLI sync of pages, patterns and templates into their Notion databases.
+ * Description: Local-only one-way WP-CLI sync of pages, patterns, templates and parts into the chance wp_posts Notion database.
  * Version: 1.0.0
  * Author: Chance Theater
  * Text Domain: theatrum-notion
@@ -20,6 +20,9 @@ define('THEATRUM_NOTION_PLUGIN_DIR', plugin_dir_path(__FILE__));
 // Notion REST client + property encoders/readers
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/client.php';
 
+// Declarative property map; must load before the engines that `use` the trait.
+require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/fields.php';
+
 // Shared post-ID-keyed engine; must load before the commands that extend it.
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/sync-base.php';
 
@@ -27,3 +30,4 @@ require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/sync-base.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-pages.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-patterns.php';
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-templates.php';
+require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-all.php';

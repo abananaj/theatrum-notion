@@ -4,13 +4,11 @@
  * Notion REST client. Core wp_remote_request() only - no SDK, no Composer dependency.
  *
  * Config comes from .env via getenv() (parsed by the loader at the top of wp-config.php):
- *   NOTION_TOKEN         internal integration token
- *   NOTION_PAGES_DB      "chance pages" database id
- *   NOTION_PATTERNS_DB   "Patterns" database id
- *   NOTION_TEMPLATES_DB  "chance templates" database id
+ *   NOTION_TOKEN     internal integration token
+ *   NOTION_POSTS_DB  "chance wp_posts" database id (NOTION_PAGES_DB is accepted as a fallback)
  *
- * Only the token is required here; each command reports its own missing database id, so
- * configuring one target and not the others still works.
+ * Pages, patterns, templates and parts all live in that one database, told apart by the
+ * wp_post_type property.
  *
  * Local-only tool. URLs are whatever this install serves (home_url()) - there is no
  * production origin involved anywhere.
@@ -29,22 +27,28 @@ const CT_NOTION_API = 'https://api.notion.com/v1';
 // Pinned. 2025-09-03 replaces databases/{id}/query with data-source endpoints.
 const CT_NOTION_VERSION = '2022-06-28';
 
-// Notion property names as the REST API reports them.
-const CT_NOTION_PROP_TITLE  = 'Name';
-const CT_NOTION_PROP_ID     = 'ID';
-const CT_NOTION_PROP_SLUG   = 'post_name';
-const CT_NOTION_PROP_URL    = 'URL';
-const CT_NOTION_PROP_STATUS = 'sync_status';
+// Notion property names as the REST API reports them. Only wp_-prefixed ones are synced.
+const CT_NOTION_PROP_TITLE    = 'wp_post_title';
+const CT_NOTION_PROP_ID       = 'wp_post_id';
+const CT_NOTION_PROP_SLUG     = 'wp_post_name';
+const CT_NOTION_PROP_TYPE     = 'wp_post_type';
+const CT_NOTION_PROP_URL      = 'wp_post_url';
+const CT_NOTION_PROP_ORDER    = 'wp_menu_order';
+const CT_NOTION_PROP_TAGS     = 'wp_post_tags';
+const CT_NOTION_PROP_CATEGORY = 'wp_pattern_category';
 
-// Patterns database only. A WordPress fact - whether the pattern is synced or unsynced -
-// not Notion bookkeeping.
-const CT_NOTION_PROP_SYNCED = 'Synced';
+// Notion<->WP bookkeeping: whether this row still resolves to a live post. Only ever 'Synced'.
+const CT_NOTION_PROP_STATUS = 'wp_post_sync_status';
+
+// Patterns only, and unrelated to the above: whether the pattern is synced or unsynced in
+// WordPress. A WordPress fact, not Notion bookkeeping.
+const CT_NOTION_PROP_SYNCED = 'wp_synced_pattern';
 
 // Notion rejects a text value longer than this.
 const CT_NOTION_TEXT_LIMIT = 2000;
 
 /**
- * @return array{token:string,pages_db:string,patterns_db:string,templates_db:string,url_base:string}|WP_Error
+ * @return array{token:string,posts_db:string,url_base:string}|WP_Error
  */
 function ct_notion_config() {
   $token = trim((string) getenv('NOTION_TOKEN'));
@@ -52,32 +56,35 @@ function ct_notion_config() {
     return new WP_Error('ct_notion_no_token', 'NOTION_TOKEN is not set in .env.');
   }
 
+  // NOTION_PAGES_DB is the pre-merge name for the same database, still accepted.
+  $posts_db = trim((string) getenv('NOTION_POSTS_DB'));
+  if ('' === $posts_db) {
+    $posts_db = trim((string) getenv('NOTION_PAGES_DB'));
+  }
+
   return [
-    'token'        => $token,
-    'pages_db'     => trim((string) getenv('NOTION_PAGES_DB')),
-    'patterns_db'  => trim((string) getenv('NOTION_PATTERNS_DB')),
-    'templates_db' => trim((string) getenv('NOTION_TEMPLATES_DB')),
-    'url_base'     => untrailingslashit(home_url()),
+    'token'    => $token,
+    'posts_db' => $posts_db,
+    'url_base' => untrailingslashit(home_url()),
   ];
 }
 
 /**
- * One configured database id, or a WP_Error naming the .env key that is missing.
+ * The configured database id, or a WP_Error naming the .env key that is missing.
  *
- * @param  string $key 'pages_db', 'patterns_db' or 'templates_db'.
  * @return string|WP_Error
  */
-function ct_notion_database_id($key) {
+function ct_notion_database_id() {
   $config = ct_notion_config();
   if (is_wp_error($config)) {
     return $config;
   }
 
-  if (empty($config[$key])) {
-    return new WP_Error('ct_notion_no_db', sprintf('NOTION_%s is not set in .env.', strtoupper($key)));
+  if (empty($config['posts_db'])) {
+    return new WP_Error('ct_notion_no_db', 'NOTION_POSTS_DB is not set in .env.');
   }
 
-  return $config[$key];
+  return $config['posts_db'];
 }
 
 /**
@@ -249,6 +256,19 @@ function ct_notion_prop_checkbox($checked) {
   return ['checkbox' => (bool) $checked];
 }
 
+/** Notion creates any option name it has not seen before. */
+function ct_notion_prop_multi_select($names) {
+  $options = [];
+
+  foreach (array_unique((array) $names) as $name) {
+    if ('' !== (string) $name) {
+      $options[] = ['name' => (string) $name];
+    }
+  }
+
+  return ['multi_select' => $options];
+}
+
 /** Flattens a title or rich_text property to a plain string. */
 function ct_notion_read_plain($prop) {
   $type  = isset($prop['type']) ? $prop['type'] : '';
@@ -280,4 +300,22 @@ function ct_notion_read_select($prop) {
 
 function ct_notion_read_checkbox($prop) {
   return ! empty($prop['checkbox']);
+}
+
+/** Sorted, so comparing against the desired set is order-insensitive. */
+function ct_notion_read_multi_select($prop) {
+  $names = [];
+
+  if (isset($prop['multi_select']) && is_array($prop['multi_select'])) {
+    foreach ($prop['multi_select'] as $option) {
+      if (isset($option['name'])) {
+        $names[] = (string) $option['name'];
+      }
+    }
+  }
+
+  $names = array_unique($names);
+  sort($names);
+
+  return $names;
 }

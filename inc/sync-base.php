@@ -7,8 +7,13 @@
  * Notion row is ever deleted or trashed. Only rows whose ID resolves to a live post of the
  * subclass's post type are touched; everything else is counted and reported.
  *
- * Subclasses supply the post type, the database, and the property map. Templates do NOT
- * extend this - they are theme files with no post ID (see cli-templates.php).
+ * Pages, patterns, templates and parts now share one database, told apart by wp_post_type.
+ * WordPress post IDs are unique across post types, so keying on the ID alone is still safe
+ * - what the merge changes is the reporting, which is scoped to rows declaring this
+ * command's type so a pages run stops calling every pattern row an orphan.
+ *
+ * Templates and parts do NOT extend this - they are theme files keyed by filename, with a
+ * post ID only where a DB customisation shadows the file (see cli-templates.php).
  */
 
 if ( ! defined('WP_CLI') || ! WP_CLI) {
@@ -17,14 +22,13 @@ if ( ! defined('WP_CLI') || ! WP_CLI) {
 
 abstract class CT_Notion_Post_Sync
 {
+  use CT_Notion_Field_Map;
+
   /** Postmeta cache of the Notion row's UUID, so --id=<id> can skip the full query. */
   const META_KEY = '_ct_notion_page_id';
 
   /** WordPress post type this sync mirrors. */
   abstract protected function post_type();
-
-  /** ct_notion_config() key holding the target database id. */
-  abstract protected function db_key();
 
   /** Singular and plural nouns used in the command's output. */
   abstract protected function noun();
@@ -33,11 +37,12 @@ abstract class CT_Notion_Post_Sync
   /** @return array The values WordPress says the Notion row should hold. */
   abstract protected function desired_values($post, $context);
 
-  /** @return array Full Notion property payload, for a create. */
-  abstract protected function encode_all($desired);
+  /** Properties this sync writes on top of the common ones. */
+  abstract protected function extra_field_map();
 
-  /** @return array Only the properties that actually differ, so a re-run writes nothing. */
-  abstract protected function changed_props($row, $desired);
+  protected function field_map() {
+    return array_merge($this->common_field_map(), $this->extra_field_map());
+  }
 
   /** Per-run values every desired_values() call needs. Pages overrides this for url_base. */
   protected function sync_context() {
@@ -50,12 +55,17 @@ abstract class CT_Notion_Post_Sync
   }
 
   protected function database_id() {
-    $db_id = ct_notion_database_id($this->db_key());
+    $db_id = ct_notion_database_id();
     if (is_wp_error($db_id)) {
       WP_CLI::error($db_id->get_error_message());
     }
 
     return $db_id;
+  }
+
+  /** Subclass values plus wp_post_type and wp_post_sync_status, which the base owns. */
+  protected function desired($post, $context) {
+    return $this->desired_common($this->desired_values($post, $context));
   }
 
   /** Read-only drift report. Writes nothing. */
@@ -66,6 +76,8 @@ abstract class CT_Notion_Post_Sync
 
     $missing          = [];
     $matched_posts    = 0;
+    $matched_rows     = 0;
+    $retyped          = [];
     $duplicate_groups = [];
 
     foreach ($posts as $id => $post) {
@@ -79,6 +91,20 @@ abstract class CT_Notion_Post_Sync
       }
 
       $matched_posts++;
+      $matched_rows += count($rows_by_id[$id]);
+
+      foreach ($rows_by_id[$id] as $row) {
+        $declared = $this->row_type($row);
+
+        if ($declared !== $this->type_value()) {
+          $retyped[] = [
+            'ID'       => $id,
+            'title'    => $this->trim_col($post->post_title),
+            'declared' => '' === $declared ? '(empty)' : $declared,
+            'url'      => $row['url'],
+          ];
+        }
+      }
 
       if (count($rows_by_id[$id]) > 1) {
         $duplicate_groups[] = [
@@ -90,18 +116,13 @@ abstract class CT_Notion_Post_Sync
       }
     }
 
-    $matched_rows = 0;
-    $orphans      = [];
+    // Scoped to rows claiming to be this type - a pattern row is not a missing page.
+    $orphans = [];
 
     foreach ($index['all_rows'] as $row) {
       $row_id = $this->row_wp_id($row);
 
-      if (null === $row_id) {
-        continue;
-      }
-
-      if (isset($posts[$row_id])) {
-        $matched_rows++;
+      if (null === $row_id || isset($posts[$row_id]) || $this->row_type($row) !== $this->type_value()) {
         continue;
       }
 
@@ -114,9 +135,11 @@ abstract class CT_Notion_Post_Sync
 
     WP_CLI::log('');
     WP_CLI::log(sprintf('WordPress %-14s %d', $this->nouns(), count($posts)));
-    WP_CLI::log(sprintf('Notion rows              %d', count($index['all_rows'])));
+    WP_CLI::log(sprintf('Notion rows (all types)  %d', count($index['all_rows'])));
+    WP_CLI::log(sprintf('  declaring %-14s %d', $this->type_value(), count($index['rows_mine'])));
     WP_CLI::log(sprintf('  matching a live %-8s %d rows covering %d %s', $this->noun(), $matched_rows, $matched_posts, $this->nouns()));
     WP_CLI::log(sprintf('  duplicate ID groups    %d (%d extra rows)', count($duplicate_groups), $matched_rows - $matched_posts));
+    WP_CLI::log(sprintf('  wrong wp_post_type     %d (sync corrects these)', count($retyped)));
     WP_CLI::log(sprintf('  matching nothing in WP %d', count($orphans)));
     WP_CLI::log(sprintf('  with no ID at all      %d', count($index['rows_no_id'])));
     WP_CLI::log(sprintf('%s with no Notion row: %d', ucfirst($this->nouns()), count($missing)));
@@ -125,6 +148,12 @@ abstract class CT_Notion_Post_Sync
     if ($missing) {
       WP_CLI::log(sprintf('Live %s missing from Notion:', $this->nouns()));
       WP_CLI\Utils\format_items('table', $missing, ['ID', 'slug', 'title']);
+      WP_CLI::log('');
+    }
+
+    if ($retyped) {
+      WP_CLI::log(sprintf('Rows whose ID is a live %s but whose wp_post_type says otherwise:', $this->noun()));
+      WP_CLI\Utils\format_items('table', $retyped, ['ID', 'title', 'declared', 'url']);
       WP_CLI::log('');
     }
 
@@ -145,12 +174,13 @@ abstract class CT_Notion_Post_Sync
     }
 
     WP_CLI::success(sprintf(
-      '%d/%d %s present in Notion. %d orphan row(s), %d duplicate group(s).',
+      '%d/%d %s present in Notion. %d orphan row(s), %d duplicate group(s), %d mistyped.',
       $matched_posts,
       count($posts),
       $this->nouns(),
       count($orphans),
-      count($duplicate_groups)
+      count($duplicate_groups),
+      count($retyped)
     ));
   }
 
@@ -180,7 +210,7 @@ abstract class CT_Notion_Post_Sync
     $pending    = [];
 
     foreach ($posts as $id => $post) {
-      $desired = $this->desired_values($post, $context);
+      $desired = $this->desired($post, $context);
       $rows    = isset($rows_by_id[$id]) ? $rows_by_id[$id] : [];
 
       // No row yet: try to adopt a hand-written one before creating a duplicate.
@@ -352,8 +382,13 @@ abstract class CT_Notion_Post_Sync
   /**
    * Every live post plus every Notion row, fetched once and keyed for lookup.
    *
+   * rows_by_id spans the whole database rather than this command's type: a row whose ID is
+   * a live post of this type belongs to this sync whatever its wp_post_type currently says,
+   * and the run corrects that property rather than skipping the row. Only the ID-less and
+   * reporting buckets are type-scoped.
+   *
    * @param  int $only_id Restrict the post set to this ID, 0 for all.
-   * @return array{posts:WP_Post[],all_rows:array[],rows_by_id:array,rows_no_id:array[]}
+   * @return array{posts:WP_Post[],all_rows:array[],rows_by_id:array,rows_no_id:array[],rows_mine:array[]}
    */
   protected function build_index($only_id = 0) {
     $posts = [];
@@ -369,12 +404,22 @@ abstract class CT_Notion_Post_Sync
 
     $rows_by_id = [];
     $rows_no_id = [];
+    $rows_mine  = [];
 
     foreach ($rows as $row) {
       $row_id = $this->row_wp_id($row);
+      $type   = $this->row_type($row);
+
+      if ($type === $this->type_value()) {
+        $rows_mine[] = $row;
+      }
 
       if (null === $row_id) {
-        $rows_no_id[] = $row;
+        // Only this type's rows, or untyped ones, are adoptable - a template row must not
+        // be claimed by a page.
+        if ($type === $this->type_value() || '' === $type) {
+          $rows_no_id[] = $row;
+        }
         continue;
       }
 
@@ -386,6 +431,7 @@ abstract class CT_Notion_Post_Sync
       'all_rows'   => $rows,
       'rows_by_id' => $rows_by_id,
       'rows_no_id' => $rows_no_id,
+      'rows_mine'  => $rows_mine,
     ];
   }
 
@@ -420,8 +466,9 @@ abstract class CT_Notion_Post_Sync
     return null === $number ? null : (int) $number;
   }
 
-  protected function prop($row, $name) {
-    return isset($row['properties'][$name]) ? $row['properties'][$name] : [];
+  /** The wp_post_type a Notion row declares, or '' when unset. */
+  protected function row_type($row) {
+    return ct_notion_read_select($this->prop($row, CT_NOTION_PROP_TYPE));
   }
 
   /** The three keys an ID-less row is indexed under, in the order a post tries them. */
@@ -440,6 +487,13 @@ abstract class CT_Notion_Post_Sync
     $map = array_fill_keys($this->adoption_keys(), []);
 
     foreach ($rows_no_id as $row) {
+      // A row already declaring another type is not ours to claim - an ID-less template
+      // row must not be adopted by a page whose slug happens to match.
+      $declared = $this->row_type($row);
+      if ('' !== $declared && $declared !== $this->type_value()) {
+        continue;
+      }
+
       $notion_title = ct_notion_read_plain($this->prop($row, CT_NOTION_PROP_TITLE));
 
       $keys = [
@@ -507,14 +561,5 @@ abstract class CT_Notion_Post_Sync
         }
       }
     }
-  }
-
-  /** Case- and whitespace-insensitive, so "Join  Our Lists" matches "Join Our Lists". */
-  protected function normalise($text) {
-    return trim(preg_replace('/\s+/u', ' ', mb_strtolower((string) $text)));
-  }
-
-  protected function trim_col($text) {
-    return mb_strlen($text) > 45 ? mb_substr($text, 0, 42) . '...' : $text;
   }
 }

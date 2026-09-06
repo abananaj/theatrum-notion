@@ -1,12 +1,15 @@
 # Theatrum Notion
 
-One-way sync of WordPress pages, patterns and templates into their Notion databases.
-WP-CLI only — no hooks, no cron, no admin UI, no runtime cost on the site.
+One-way sync of WordPress pages, patterns, templates and template parts into the
+`chance wp_posts` Notion database. WP-CLI only — no hooks, no cron, no admin UI, no runtime
+cost on the site.
 
 ```bash
-wp notion pages status        # read-only drift report
+wp notion all status          # read-only drift report, all four targets
+wp notion pages status
 wp notion patterns status
 wp notion templates status
+wp notion parts status
 wp notion <target> sync --dry-run
 ```
 
@@ -15,6 +18,9 @@ wp notion <target> sync --dry-run
 >
 > WordPress is authoritative. Nothing is written back to WordPress, and no Notion row is
 > ever deleted or trashed.
+>
+> **Only `wp_`-prefixed Notion properties are written.** Everything else in the database is
+> hand-maintained and never touched.
 
 ## Documentation
 
@@ -29,12 +35,14 @@ alongside the breakpoint-audit and screenshot-sync commands.
 
 | File | |
 |---|---|
-| `theatrum-notion.php` | Bootstrap. `sync-base.php` must load before the commands. |
+| `theatrum-notion.php` | Bootstrap. `fields.php` then `sync-base.php` load before the commands. |
 | `inc/client.php` | REST client, retry/throttle, property encoders + readers. |
-| `inc/sync-base.php` | `CT_Notion_Post_Sync` — shared post-ID-keyed engine. |
+| `inc/fields.php` | `CT_Notion_Field_Map` — declarative property map, shared by both engines. |
+| `inc/sync-base.php` | `CT_Notion_Post_Sync` — post-ID-keyed engine (pages, patterns). |
 | `inc/cli-pages.php` | `wp notion pages` |
 | `inc/cli-patterns.php` | `wp notion patterns` |
-| `inc/cli-templates.php` | `wp notion templates` — standalone; templates are files, not posts. |
+| `inc/cli-templates.php` | `wp notion templates` / `wp notion parts` — filename-keyed; these are files, not posts. |
+| `inc/cli-all.php` | `wp notion all` — runs the four in order. |
 
 Loaded via `../theatrum-notion-loader.php` (mu-plugins don't recurse into subdirectories).
 No Composer dependency — core `wp_remote_request()` only.
