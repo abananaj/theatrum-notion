@@ -2,10 +2,10 @@
 
 /**
  * Plugin Name: Theatrum Notion
- * Plugin URI: https://chancetheater.org
+ * Plugin URI: https://theatrum.dev
  * Description: Local-only WP-CLI sync of pages, patterns, templates and parts into the chance wp_posts Notion database. WordPress -> Notion, except one command (pull-terms) that pulls post_tag/wp_pattern_category the other way.
  * Version: 1.0.0
- * Author: Chance Theater
+ * Author: Anna Jennings (Theatrum Mundi)
  * Text Domain: theatrum-notion
  * License: GPL v2 or later
  */
