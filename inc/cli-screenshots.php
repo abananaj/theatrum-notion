@@ -2,10 +2,10 @@
 
 /**
  * `wp notion screenshots status|sync|verify` — fills the desktop/tablet/mobile file
- * properties on existing Notion rows from theatrum-audit captures.
+ * properties on existing Notion rows from theatrum-design audit captures.
  *
  * Unlike the post/pattern/template syncs this never creates or retypes a Notion row - it
- * only attaches files to rows that already match. The contract with theatrum-audit is
+ * only attaches files to rows that already match. The contract with theatrum-design's audit/ is
  * manifest.json plus the PNGs on disk; this file reads that folder and knows nothing else
  * about how it was produced.
  *
@@ -23,7 +23,7 @@ class CT_Notion_Screenshots_Command
 {
   use CT_Notion_Field_Map;
 
-  // Viewport key (matches theatrum-audit config.json and capture filenames) -> the
+  // Viewport key (matches theatrum-design/audit/config.json and capture filenames) -> the
   // Notion property it fills. These are deliberately not wp_-prefixed: they belong to this
   // sync, not to the wp_posts mirror.
   const BREAKPOINT_PROPS = [
@@ -551,7 +551,7 @@ class CT_Notion_Screenshots_Command
     }));
   }
 
-  /** theatrum-audit's own config.json - read-only, for the two things it defines that
+  /** theatrum-design's audit/config.json - read-only, for the two things it defines that
    * this sync needs to agree with: the run-folder naming and the template name/file aliases. */
   private function breakpoints_config() {
     static $config = null;
@@ -562,7 +562,7 @@ class CT_Notion_Screenshots_Command
 
     $path = defined('THEATRUM_AUDIT_DIR')
       ? untrailingslashit(THEATRUM_AUDIT_DIR) . '/config.json'
-      : untrailingslashit(WPMU_PLUGIN_DIR) . '/theatrum-audit/config.json';
+      : untrailingslashit(WP_PLUGIN_DIR) . '/theatrum-design/audit/config.json';
 
     $decoded = file_exists($path) ? json_decode(file_get_contents($path), true) : null;
     $config  = is_array($decoded) ? $decoded : [];

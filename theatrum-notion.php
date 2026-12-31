@@ -39,5 +39,5 @@ require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-all.php';
 // `wp notion pull-terms status|sync` — the one command that writes to WordPress.
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-pull-terms.php';
 
-// `wp notion nesting status|sync` — fills the wp_includes_pattern relation from theatrum-audit.
+// `wp notion nesting status|sync` — fills the wp_includes_pattern relation from theatrum-design's audit/.
 require_once THEATRUM_NOTION_PLUGIN_DIR . 'inc/cli-nesting.php';

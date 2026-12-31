@@ -16,7 +16,7 @@ wp notion patterns status
 wp notion templates status
 wp notion parts status
 wp notion <target> sync --dry-run
-wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-audit captures
+wp notion screenshots status  # fills desktop/tablet/mobile from theatrum-design audit captures
 wp notion pull-terms status   # the exception: reads post_tag/wp_pattern_category FROM Notion
 ```
 
@@ -24,15 +24,15 @@ wp notion pull-terms status   # the exception: reads post_tag/wp_pattern_categor
 
 All four targets share **one** database — `chance wp_posts` `394f07d0…18094d` — and are told apart by the `wp_post_type` property. It is the former pages database, renamed and grown; `NOTION_PATTERNS_DB` and `NOTION_TEMPLATES_DB` are gone.
 
-| Command                 | WordPress source                             | `wp_post_type`               | Fields written on top of the common four       |
-| ------------------------ | --------------------------------------------- | ----------------------------- | ------------------------------------------------ |
-| `wp notion pages`       | `post_type=page`                             | `page`                        | `wp_post_url`, `wp_menu_order`, `wp_post_tags` |
-| `wp notion patterns`    | `post_type=wp_block`                         | `pattern`                     | `wp_synced_pattern`, `wp_pattern_category`     |
-| `wp notion templates`   | `templates/*.html`                           | `template`                    | —                                               |
-| `wp notion parts`       | `parts/*.html`                               | `part`                        | —                                               |
-| `wp notion all`         | all four, in that order                      | —                              | —                                               |
-| `wp notion screenshots` | `.audit/breakpoints/<run>/` (theatrum-audit) | (matches existing rows only) | `desktop`, `tablet`, `mobile`                  |
-| `wp notion nesting`     | the `wp_block` graph (theatrum-audit)        | (matches existing rows only) | `wp_includes_pattern`                          |
+| Command                 | WordPress source                              | `wp_post_type`               | Fields written on top of the common four       |
+| ----------------------- | --------------------------------------------- | ---------------------------- | ---------------------------------------------- |
+| `wp notion pages`       | `post_type=page`                              | `page`                       | `wp_post_url`, `wp_menu_order`, `wp_post_tags` |
+| `wp notion patterns`    | `post_type=wp_block`                          | `pattern`                    | `wp_synced_pattern`, `wp_pattern_category`     |
+| `wp notion templates`   | `templates/*.html`                            | `template`                   | —                                              |
+| `wp notion parts`       | `parts/*.html`                                | `part`                       | —                                              |
+| `wp notion all`         | all four, in that order                       | —                            | —                                              |
+| `wp notion screenshots` | `.audit/breakpoints/<run>/` (theatrum-design) | (matches existing rows only) | `desktop`, `tablet`, `mobile`                  |
+| `wp notion nesting`     | the `wp_block` graph (theatrum-design)        | (matches existing rows only) | `wp_includes_pattern`                          |
 
 The common four, written by every command except `screenshots` and `nesting`, neither of which ever creates or retypes a row: `wp_post_title`, `wp_post_id`, `wp_post_name`, `wp_post_type` — plus `wp_post_sync_status` as bookkeeping.
 
@@ -156,9 +156,9 @@ Rows matching no file are counted and reported, never modified or deleted. Dupli
 
 ## Screenshots
 
-`wp notion screenshots status|sync|verify` fills the `desktop`/`tablet`/`mobile` file properties from `theatrum-audit` captures. Full doc: [`NOTION_SCREENSHOT_SYNC.md`](../../../.build/NOTION_SCREENSHOT_SYNC.md).
+`wp notion screenshots status|sync|verify` fills the `desktop`/`tablet`/`mobile` file properties from `theatrum-design` audit captures. Full doc: [`NOTION_SCREENSHOT_SYNC.md`](../../../.build/NOTION_SCREENSHOT_SYNC.md).
 
-It reads `theatrum-audit`'s `manifest.json` and PNGs and knows nothing else about how they were produced — that plugin has no Notion code, and this one has no capture code. It never creates or retypes a Notion row, only attaches files to rows the other commands here already matched, so it is safe to run against a database this tool hasn't finished syncing yet (unmatched entries are just reported).
+It reads the `manifest.json` and PNGs written by `theatrum-design`'s `audit/` tooling and knows nothing else about how they were produced — that tooling has no Notion code, and this one has no capture code. It never creates or retypes a Notion row, only attaches files to rows the other commands here already matched, so it is safe to run against a database this tool hasn't finished syncing yet (unmatched entries are just reported).
 
 ## Pattern nesting
 
@@ -175,7 +175,7 @@ wp notion nesting sync --post-type=page     # narrow the sources scanned
 
 **Each row lists only what its own markup embeds, never the whole nested tree.** The nesting is still fully traversable — you follow the chain — and `wp_included_in` keeps the honest meaning "what *directly* embeds me". Flattening the transitive closure would collapse "embeds" and "reaches" into one property and put a low-level pattern on dozens of unrelated rows.
 
-**The graph comes from theatrum-audit, live.** It calls `ct_np_build()` rather than parsing the generated markdown; the computation is database-only and takes seconds, so recomputing is simpler than reading a snapshot and can never be stale. (`screenshots` reads `manifest.json` because PNGs are a node artifact on disk — there is no equivalent here.) If that plugin is missing the command says so and stops.
+**The graph comes from theatrum-design's `audit/` folder, live.** It calls `ct_np_build()` rather than parsing the generated markdown; the computation is database-only and takes seconds, so recomputing is simpler than reading a snapshot and can never be stale. (`screenshots` reads `manifest.json` because PNGs are a node artifact on disk — there is no equivalent here.) If Theatrum Design is inactive or has no `audit/` folder, the command says so and stops.
 
 **It never creates a row**, exactly like `screenshots` — it only relates rows the other commands already matched. That has a consequence worth knowing: `wp_post_type` is a whitelist of `page`/`pattern`/`template`/`part`, so the 16 CPT posts that embed patterns directly (8 productions, 7 events, 1 post) have nowhere to be recorded. They are reported on every run, not invented, which also means a pattern used only by a production reads as less-used in `wp_included_in` than it truly is.
 

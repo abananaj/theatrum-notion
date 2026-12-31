@@ -3,7 +3,7 @@
 /**
  * `wp notion nesting status|sync` - fills the wp_includes_pattern relation.
  *
- * Pushes theatrum-audit's pattern reference graph into Notion so "what breaks if I change
+ * Pushes theatrum-design's pattern reference graph into Notion so "what breaks if I change
  * this pattern?" is answerable there and not only in .audit/patterns/<run>/.
  *
  * Two things shape everything here:
@@ -30,7 +30,7 @@ class CT_Notion_Nesting_Command
   const UNMAPPED_SECTIONS = ['production', 'event', 'post'];
 
   // Default sources: page and template/part (pattern is unconditional in ct_np_build). The
-  // wider CPTs theatrum-audit also tracks (production, event, post) are out of scope for this
+  // wider CPTs theatrum-design's audit also tracks (production, event, post) are out of scope for this
   // database by default - pass --post-type explicitly to widen the scan.
   const DEFAULT_TYPES = ['page', 'template'];
 
@@ -109,10 +109,10 @@ class CT_Notion_Nesting_Command
     $this->write($plan['changes']);
   }
 
-  /** The reference graph, from theatrum-audit. */
+  /** The reference graph, from theatrum-design's audit/. */
   private function graph($assoc_args) {
     if ( ! function_exists('ct_np_build')) {
-      WP_CLI::error('The theatrum-audit mu-plugin is not loaded; it owns the nesting graph.');
+      WP_CLI::error('The nesting graph comes from theatrum-design\'s audit/ folder, which is not loaded. Check that the Theatrum Design plugin is active and audit/ exists.');
     }
 
     $types = \WP_CLI\Utils\get_flag_value($assoc_args, 'post-type', '');
